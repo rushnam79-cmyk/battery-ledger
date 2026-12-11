@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<title>배터리 출장 장부</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Pretendard","Malgun Gothic",sans-serif;background:#f2f4f8;color:#14213d;font-size:17px;padding-bottom:76px}
+header{background:#14213d;color:#fff;padding:16px;font-size:20px;font-weight:700;border-bottom:5px solid #b6e63a}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 8px}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:#e4e9f2;color:#14213d;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{opacity:.4}
+.primary{background:#b6e63a;font-weight:700}
+.big{width:100%;padding:18px;font-size:20px;margin-bottom:12px}
+.nums{display:grid;grid-template-columns:1fr 1fr 1.6fr;text-align:center}
+.nums b{display:block;font-size:22px}
+.small{font-size:13px;color:#5b6478}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+td,th{padding:6px 2px;border-bottom:1px solid #e4e9f2;text-align:right}
+td:first-child,th:first-child{text-align:left}
+td input{width:84px;padding:6px;text-align:right}
+input,select,textarea{font:inherit;width:100%;padding:11px;border:1px solid #c7cfde;border-radius:8px;background:#fff;color:#14213d}
+input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
+label{display:block;margin:10px 0 4px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.todo{border-top:1px solid #e4e9f2;padding:10px 0}
+.item{display:block;width:100%;text-align:left;background:#fff;margin-bottom:8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff;border-top:1px solid #c7cfde}
+nav button{border-radius:0;background:#fff;padding:18px 4px}
+nav button.on{background:#14213d;color:#fff}
+#warn{background:#ffe3e3;color:#8a1c1c}
+[hidden]{display:none!important}
+</style></head><body>
+<header id="title">배터리 출장 장부</header>
+<main>
+<div id="warn" class="card" hidden></div>
+
+<section id="home">
+ <button id="newBtn" class="primary big">＋ 전화 받음</button>
+ <div class="card"><h2>오늘 할 일</h2><div id="todo"></div></div>
+ <div class="card"><h2 id="monthName">이번 달</h2>
+  <div class="nums"><div><b id="s_calls">0</b>전화</div><div><b id="s_done">0</b>교체</div><div><b id="s_profit">0원</b>남은 돈</div></div>
+  <table><thead><tr><th>어디서 보고</th><th>전화</th><th>교체</th><th>광고비</th><th>교체당</th></tr></thead><tbody id="bySource"></tbody></table>
+  <div class="small">남은 돈 = 받은 돈 − 배터리 원가 (광고비 빼기 전)</div>
+ </div>
+</section>
+
+<section id="listView" hidden>
+ <input id="q" placeholder="번호·동네·차종 검색" aria-label="검색">
+ <div id="list" style="margin-top:10px"></div>
+</section>
+
+<section id="formView" hidden>
+ <form class="card" id="form" novalidate>
+  <h2 id="formTitle">전화 받음</h2>
+  <label for="f_phone">전화번호 (꼭 입력)</label><input id="f_phone" type="tel" inputmode="tel">
+  <label for="f_source">어디서 보고 연락했나요</label><select id="f_source"></select>
+  <label for="f_area">동네</label><input id="f_area">
+  <label for="f_car">차종·연식</label><input id="f_car">
+  <label for="f_status">결과</label><select id="f_status"><option>상담</option><option>예약</option><option>완료</option><option>안 함</option></select>
+  <label for="f_doneAt">교체한 날 (완료일 때)</label><input id="f_doneAt" type="date">
+  <label for="f_battery">배터리 규격</label><input id="f_battery" placeholder="예: AGM70L">
+  <label for="f_price">받은 돈 (원)</label><input id="f_price" inputmode="numeric">
+  <label for="f_cost">배터리 원가 (원)</label><input id="f_cost" inputmode="numeric">
+  <label for="f_memo">메모 / 안 한 이유</label><textarea id="f_memo" rows="2"></textarea>
+  <label><input id="f_consent" type="checkbox"> 손님이 점검 안내 문자를 받겠다고 함</label>
+  <div class="row">
+   <button type="submit" id="saveBtn" class="primary">저장</button>
+   <button type="button" id="cancelBtn">취소</button>
+   <a id="callBtn" class="btn" hidden>전화 걸기</a>
+   <button type="button" id="delBtn" hidden>삭제</button>
+  </div>
+ </form>
+</section>
+
+<section id="setView" hidden>
+ <div class="card"><h2>내 가게</h2>
+  <label for="shop">상호</label><input id="shop">
+  <label for="reviewLink">후기 남기는 주소 (네이버·당근)</label><input id="reviewLink" type="url">
+ </div>
+ <div class="card"><h2>백업 (일주일에 한 번)</h2>
+  <div class="small">기록은 이 휴대폰 안에만 있습니다. 백업 글을 복사해 카카오톡 "나에게 보내기"에 붙여 두세요. 손님 번호가 들어 있으니 남에게 보내지 마세요.</div>
+  <div class="row"><button id="backupText" class="primary">백업 글 만들고 복사</button><button id="backupFile">파일로 받기</button></div>
+  <label for="io">백업 글 (되살릴 때는 여기에 붙여 넣기)</label><textarea id="io" rows="4"></textarea>
+  <div class="row"><button id="restoreBtn">이 글로 되살리기</button></div>
+ </div>
+</section>
+</main>
+<nav><button id="tabHome" class="on">홈</button><button id="tabList">기록</button><button id="tabSet">설정</button></nav>
+<script>
+const KEY='batt.v1', CHECK_YEARS=2;
+const SOURCES=['네이버 지도','카카오맵','구글','당근','블로그','소개','거래처','명함·스티커','다시 온 손님','모름'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
+const num=s=>Number(String(s).replace(/[^0-9]/g,''))||0;
+const digits=s=>String(s).replace(/[^0-9+]/g,'');
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>ymd(new Date());
+const empty=()=>({records:[],settings:{shop:'',reviewLink:''},ads:{}});
+const valid=d=>d&&Array.isArray(d.records)&&d.records.every(r=>r&&typeof r.id==='string'&&typeof r.phone==='string');
+let db=empty(), broken=false, editing=null;
+
+function warn(t){$('warn').textContent=t;$('warn').hidden=false}
+function load(){
+ try{const raw=localStorage.getItem(KEY); if(raw){const d=JSON.parse(raw); if(!valid(d)) throw 0; db={...empty(),...d}}}
+ catch(e){broken=true; warn('저장된 기록을 읽지 못했습니다. 기록을 지우지 않도록 새 입력을 막았습니다. 설정에서 백업 글로 되살려 주세요.')}
+}
+function save(){
+ try{localStorage.setItem(KEY,JSON.stringify(db)); return true}
+ catch(e){warn('저장하지 못했습니다. 시크릿 모드가 아닌지, 휴대폰 저장 공간을 확인하세요.'); return false}
+}
+function sms(phone,body){
+ const sep=/iPhone|iPad/.test(navigator.userAgent)?'&':'?';
+ return 'sms:'+digits(phone)+sep+'body='+encodeURIComponent(body);
+}
+function dueCheck(r){
+ if(r.status!=='완료'||!r.consent||r.checked||!r.doneAt) return false;
+ const [y,m,d]=r.doneAt.split('-').map(Number);
+ return ymd(new Date(y+CHECK_YEARS,m-1,d))<=today();
+}
+function message(r,kind){
+ const shop=db.settings.shop||'배터리 출장교체';
+ if(kind==='review') return `[${shop}] 오늘 배터리 교체 맡겨 주셔서 감사합니다. 이용하신 느낌을 한 줄 남겨 주시면 큰 힘이 됩니다. ${db.settings.reviewLink}`.trim();
+ return `(광고) [${shop}] 배터리를 교체하신 지 ${CHECK_YEARS}년이 되었습니다. 점검이 필요하시면 답장 주세요. 안내를 원치 않으시면 "수신거부"라고 보내 주세요.`;
+}
+function renderHome(){
+ const todo=[];
+ for(const r of db.records){
+  if(r.status==='완료'&&!r.reviewAsked) todo.push([r,'review','후기 요청']);
+  if(dueCheck(r)) todo.push([r,'check','점검 안내']);
+ }
+ $('todo').innerHTML=todo.length?todo.map(([r,k,label])=>`<div class="todo"><b>${label}</b> · ${esc(r.phone)} ${esc(r.car)}
+  <div class="row"><a class="btn primary" data-act="${k}" data-id="${esc(r.id)}" href="${esc(sms(r.phone,message(r,k)))}">문자 쓰기</a>
+  <button data-done="${k}" data-id="${esc(r.id)}">보냈음</button></div></div>`).join(''):'<div class="small">지금은 없습니다.</div>';
+ const month=today().slice(0,7);
+ $('monthName').textContent=Number(month.slice(5))+'월 결과';
+ const calls=db.records.filter(r=>(r.at||'').startsWith(month));
+ const done=db.records.filter(r=>r.status==='완료'&&(r.doneAt||'').startsWith(month));
+ $('s_calls').textContent=calls.length; $('s_done').textContent=done.length;
+ $('s_profit').textContent=won(done.reduce((a,r)=>a+num(r.price)-num(r.cost),0));
+ const ads=db.ads[month]||{};
+ $('bySource').innerHTML=SOURCES.map(s=>{
+  const c=calls.filter(r=>r.source===s).length, d=done.filter(r=>r.source===s).length, a=ads[s]||0;
+  return `<tr data-src="${s}"><td>${s}</td><td>${c}</td><td>${d}</td><td><input inputmode="numeric" data-ad="${s}" value="${a||''}" aria-label="${s} 광고비"></td><td>${a?(d?won(Math.round(a/d)):'교체 0'):'-'}</td></tr>`}).join('');
+}
+function renderList(){
+ const q=$('q').value.trim().toLowerCase(), qd=digits(q);
+ const rows=db.records.filter(r=>!q||[r.phone,r.area,r.car,r.memo].join(' ').toLowerCase().includes(q)||(qd&&digits(r.phone).includes(qd)))
+  .sort((a,b)=>(b.at||'').localeCompare(a.at||''));
+ $('list').innerHTML=rows.length?rows.map(r=>`<button class="item" data-id="${esc(r.id)}"><b>${esc(r.phone)}</b> · ${esc(r.status)}<div class="small">${esc(r.at)} · ${esc(r.source)} · ${esc(r.area)} ${esc(r.car)}</div></button>`).join(''):'<div class="small">기록이 없습니다.</div>';
+}
+function show(view){
+ for(const v of ['home','listView','formView','setView']) $(v).hidden=v!==view;
+ for(const [t,v] of [['tabHome','home'],['tabList','listView'],['tabSet','setView']]) $(t).classList.toggle('on',v===view);
+ if(view==='home') renderHome();
+ if(view==='listView') renderList();
+ if(view==='setView'){$('shop').value=db.settings.shop;$('reviewLink').value=db.settings.reviewLink}
+ $('title').textContent=db.settings.shop?db.settings.shop+' 장부':'배터리 출장 장부';
+ scrollTo(0,0);
+}
+const FIELDS=['phone','source','area','car','status','doneAt','battery','price','cost','memo'];
+function openForm(r){
+ editing=r;
+ $('form').reset();
+ if(r){for(const f of FIELDS) $('f_'+f).value=r[f]??''; $('f_consent').checked=!!r.consent}
+ else $('f_source').value='모름';
+ $('formTitle').textContent=r?'기록 고치기':'전화 받음';
+ $('delBtn').hidden=!r; $('callBtn').hidden=!r; if(r) $('callBtn').href='tel:'+digits(r.phone);
+ show('formView');
+}
+$('f_source').innerHTML=SOURCES.map(s=>`<option>${s}</option>`).join('');
+$('form').addEventListener('submit',e=>{
+ e.preventDefault();
+ if(digits($('f_phone').value).length<8){alert('전화번호를 입력해 주세요.');return}
+ const r=editing?{...editing}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),at:today()};
+ for(const f of FIELDS) r[f]=$('f_'+f).value.trim();
+ r.consent=$('f_consent').checked;
+ if(r.status==='완료'&&!r.doneAt) r.doneAt=today();
+ const i=db.records.findIndex(x=>x.id===r.id);
+ if(i<0) db.records.push(r); else db.records[i]=r;
+ if(save()) show('home');
+});
+$('newBtn').onclick=()=>openForm(null);
+$('cancelBtn').onclick=()=>show('home');
+$('delBtn').onclick=()=>{if(confirm('이 기록을 지울까요? 되돌릴 수 없습니다.')){db.records=db.records.filter(x=>x.id!==editing.id);save();show('listView')}};
+$('tabHome').onclick=()=>show('home');
+$('tabList').onclick=()=>show('listView');
+$('tabSet').onclick=()=>show('setView');
+$('q').oninput=renderList;
+$('list').onclick=e=>{const b=e.target.closest('.item'); if(b) openForm(db.records.find(r=>r.id===b.dataset.id))};
+$('todo').onclick=e=>{
+ const b=e.target.closest('[data-done]'); if(!b) return;
+ const r=db.records.find(x=>x.id===b.dataset.id);
+ r[b.dataset.done==='review'?'reviewAsked':'checked']=true; save(); renderHome();
+};
+$('bySource').onchange=e=>{
+ const s=e.target.dataset.ad; if(!s||broken) return;
+ const m=today().slice(0,7); (db.ads[m]??={})[s]=num(e.target.value); save(); renderHome();
+};
+for(const id of ['shop','reviewLink']) $(id).onchange=()=>{if(broken)return; db.settings[id]=$(id).value.trim(); save()};
+$('backupText').onclick=()=>{
+ $('io').value=JSON.stringify(db); $('io').select();
+ const fail=()=>alert('복사하지 못했습니다. 글 상자를 길게 눌러 직접 복사해 주세요.');
+ if(navigator.clipboard) navigator.clipboard.writeText($('io').value).then(()=>alert('복사했습니다.'),fail); else fail();
+};
+$('backupFile').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));
+ a.download='배터리장부_'+today()+'.json'; a.click();
+};
+$('restoreBtn').onclick=()=>{
+ let d; try{d=JSON.parse($('io').value)}catch(e){}
+ if(!valid(d)){alert('백업 글이 아닙니다. 전체를 다시 붙여 넣어 주세요.');return}
+ if(db.records.length&&!confirm(`지금 기록 ${db.records.length}건을 백업의 ${d.records.length}건으로 바꿀까요?`)) return;
+ db={...empty(),...d}; if(save()){broken=false;$('warn').hidden=true;$('newBtn').disabled=false;show('home')}
+};
+load();
+if(broken) $('newBtn').disabled=true;
+show('home');
+if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
