@@ -29,6 +29,7 @@ label{display:block;margin:10px 0 4px;font-size:14px}
 .line{display:grid;grid-template-columns:1.4fr 1.2fr 1.2fr .8fr auto;gap:4px;margin-bottom:6px}.line input{padding:8px 4px;font-size:14px;min-width:0}.line button{padding:8px 10px}
 .month{display:flex;justify-content:space-between;align-items:center}.month h2{margin:0}
 .line .ghost{visibility:hidden;padding-top:0;padding-bottom:0}
+#talkBox button{width:100%;margin-bottom:6px}#talkHint{background:#fff6d6;border-radius:8px;padding:8px;margin-top:6px}
 #hint{background:#f3f7e6;border-radius:8px;padding:8px;margin-top:8px}
 .todo{border-top:1px solid #e4e9f2;padding:10px 0}
 .item{display:block;width:100%;text-align:left;background:#fff;margin-bottom:8px}
@@ -60,6 +61,11 @@ nav button.on{background:#14213d;color:#fff}
 <section id="formView" hidden>
  <form class="card" id="form" novalidate>
   <h2 id="formTitle">전화 받음</h2>
+  <div id="talkBox">
+   <button type="button" id="pasteBtn" class="primary">통화 글 붙여넣기</button>
+   <textarea id="talk" rows="2" placeholder="통화를 글로 바꾼 것을 여기에 넣으면 아래 칸이 채워집니다" aria-label="통화 글"></textarea>
+   <div id="talkHint" class="small" hidden></div>
+  </div>
   <label for="f_phone">전화번호 (꼭 입력)</label><input id="f_phone" type="tel" inputmode="tel">
   <div id="hint" class="small" hidden></div>
   <label for="f_source">어디서 보고 연락했나요</label><select id="f_source"></select>
@@ -216,7 +222,8 @@ function openForm(r){
  $('formTitle').textContent=r?'기록 고치기':'전화 받음';
  $('delBtn').hidden=!r; $('callBtn').hidden=!r; if(r) $('callBtn').href='tel:'+digits(r.phone);
  $('specs').innerHTML=db.items.filter(x=>x.spec).map(x=>`<option value="${esc(x.spec)}">`).join('');
- for(const f of ['car','area','price','cost']) delete $('f_'+f).dataset.auto;
+ for(const f of FIELDS) {const d=$('f_'+f).dataset; delete d.auto; delete d.talk}
+ $('talkHint').hidden=true; $('talkBox').hidden=!!r;
  $('hint').hidden=true; links();
  show('formView');
 }
@@ -231,6 +238,90 @@ function auto(id,v){
  const el=$(id);
  if(el.value&&el.value!==el.dataset.auto) return;
  el.value=el.dataset.auto=v||'';
+}
+/* 통화 글에서 칸 값 뽑기. 확실하지 않으면 비워 둔다. */
+const CARS='아반떼|쏘나타|소나타|그랜저|싼타페|산타페|투싼|코나|팰리세이드|베뉴|아이오닉|스타리아|스타렉스|포터|봉고|모닝|레이|스파크|캐스퍼|쏘렌토|소렌토|스포티지|셀토스|카니발|니로|모하비|티볼리|코란도|렉스턴|토레스|말리부|크루즈|트랙스|트레일블레이저|올란도|제네시스|벤츠|아우디|폭스바겐|렉서스|혼다|테슬라|볼보|BMW|GV70|GV80|G70|G80|G90|SM3|SM5|SM6|SM7|QM3|QM5|QM6|XM3|K3|K5|K7|K8|K9';
+const HOURS={'한':1,'두':2,'세':3,'네':4,'다섯':5,'여섯':6,'일곱':7,'여덟':8,'아홉':9,'열':10,'열한':11,'열두':12};
+const lastOf=(t,re)=>[...t.matchAll(re)].pop();
+function parseTalk(raw){
+ const o={};
+ let t=String(raw||'').replace(/에이\s*지\s*엠|에이쥐엠/g,'AGM').replace(/디\s*아이\s*엔/g,'DIN').replace(/(\d)\s*엘/g,'$1L').replace(/(\d)\s*알(?![가-힣])/g,'$1R');
+ const ph=t.match(/(?<!\d)01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)/);
+ if(ph) o.phone=ph[0].replace(/[\s.]/g,'-');
+ t=t.replace(/(?<!\d)0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)|\d{6}[_-]\d{6}/g,' ');
+ const up=t.toUpperCase();
+ const specs=db.items.map(x=>x.spec).filter(Boolean).sort((a,b)=>b.length-a.length);
+ let best=null;
+ for(const s of specs){
+  const re=new RegExp('(?<![A-Z0-9])'+[...norm(s)].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'(?![0-9])','g');
+  const m=lastOf(up,re); if(m&&(!best||m.index>best.i)) best={i:m.index,v:s};
+ }
+ if(best) o.battery=best.v;
+ else{const m=lastOf(up,/(?<![A-Z0-9])(?:AGM|DIN|CMF|EFB)\s?\d{2,3}\s?[LR]?(?![A-Z0-9])|(?<![A-Z0-9])\d{2,3}[LR](?![A-Z0-9])/g); if(m) o.battery=m[0].replace(/\s/g,'')}
+ const prices=[...t.matchAll(/(\d{1,3})\s*만\s*(?:(\d)\s*천\s*|(\d{4})\s*)?원|(\d{1,3}(?:,\d{3})+|\d{5,7})\s*원/g)]
+  .map(m=>m[4]?num(m[4]):Number(m[1])*10000+(m[2]?Number(m[2])*1000:Number(m[3]||0))).filter(v=>v>=10000&&v<=2000000);
+ if(prices.length) o.price=String(prices.pop());
+ const car=t.match(new RegExp('(?<![가-힣A-Za-z0-9])(?:'+CARS+')(?![0-9])','i'));
+ if(car){
+  const y=t.match(/(?<!\d)(20[0-3]\d)\s*년(?!\s*전)|(?<!\d)(\d{2})\s*년\s*식/);
+  o.car=car[0]+(y?' '+(y[1]||y[2])+'년식':'');
+ }
+ const area=[];
+ const gu=[...t.matchAll(/(?<![가-힣])([가-힣]{1,3}(?:구|군))(?![가-힣]{2})(?:\s+([가-힣]{1,4}\d?(?:동|읍|면)))?/g)].find(m=>!/(친구|입구|출구|도구|가구|연구|요구|야구|축구|누구|기구|지구|복구|청구|문구|장군|아군)$/.test(m[1]));
+ if(gu) area.push(gu[1], gu[2]||'');
+ if(!gu||!gu[2]){
+  const d=[...t.matchAll(/(?<![가-힣])([가-힣]{1,3}\d?동)(?=에|이요|이에요|인데|입니다|\s|[,.?]|$)/g)].find(m=>!/(시|이|자|작|출|운|행|활|노|감|충|변|반|공|연|가|언제)동$/.test(m[1]));
+  if(d) area.push(d[1]);
+ }
+ const pl=t.match(/(?:([가-힣A-Za-z0-9]+)\s+)?([가-힣A-Za-z0-9]*?(?:아파트|빌라|오피스텔|마트|병원|초등학교|중학교|고등학교|시장|주차장|(?<![지구영번])역(?![시할])))/);
+ if(pl){
+  const bare=/^(아파트|빌라|오피스텔|마트|병원|시장|주차장|지하주차장)$/.test(pl[2]);
+  if(bare&&pl[1]&&!/^(여기|저기|거기|지금|우리|저희|그|이|저|지하|아|네)$|(은|는|에|요|고)$/.test(pl[1])) area.push(pl[1]+' '+pl[2]);
+  else if(pl[2]!=='역') area.push(pl[2]);
+ }
+ if(area.filter(Boolean).length) o.area=area.filter(Boolean).join(' ');
+ const tt=t.replace(/(?<![가-힣])(열두|열한|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*시(?![간동])/g,(m,w)=>HOURS[w]+'시');
+ const tm=lastOf(tt,/(오전|오후|아침|저녁|밤|낮)?\s*(?<!\d)(\d{1,2})\s*시(?![간동])(?:\s*(\d{1,2})\s*분|\s*(반))?/g);
+ if(tm&&Number(tm[2])<=23){
+  let hr=Number(tm[2]); const w=tm[1];
+  if(hr<12&&(/오후|저녁|밤/.test(w||'')||(w!=='오전'&&w!=='아침'&&hr>=1&&hr<=7))) hr+=12;
+  const day=lastOf(tt.slice(0,tm.index+tm[0].length),/오늘|내일|모레/g);
+  const d=new Date(); d.setDate(d.getDate()+(day?{'오늘':0,'내일':1,'모레':2}[day[0]]:0));
+  o.when=ymd(d)+'T'+String(hr).padStart(2,'0')+':'+String(tm[4]?30:Number(tm[3]||0)).padStart(2,'0');
+ }
+ const src=[['블로그',/블로그/],['당근',/당근/],['카카오맵',/카카오\s*맵|카카오\s*지도/],['네이버 지도',/네이버/],['구글',/구글/],['소개',/소개(로|받|해\s*줘서|해\s*줬)/],['명함·스티커',/명함|스티커\s*보고/]].find(([,re])=>re.test(t));
+ if(src) o.source=src[0];
+ return o;
+}
+/* 통화 글로 채운 값. 사장님이 직접 적은 칸은 건드리지 않는다. */
+function fromTalk(id,v){
+ const el=$(id);
+ if(!v||(el.value&&el.value!==el.dataset.auto&&el.value!==el.dataset.talk)) return false;
+ el.value=el.dataset.talk=v; delete el.dataset.auto; return true;
+}
+function applyTalk(){
+ const text=$('talk').value.trim(), hint=$('talkHint');
+ if(!text){hint.hidden=true; return}
+ const o=parseTalk(text), got=[];
+ if(fromTalk('f_phone',o.phone)) got.push('전화번호');
+ recognize();
+ for(const [k,label] of [['car','차종'],['area','동네'],['battery','배터리'],['price','받을 돈'],['when','예약 시간']]) if(fromTalk('f_'+k,o[k])) got.push(label);
+ const it=findItem($('f_battery').value);
+ if(it){auto('f_price',it.price); auto('f_cost',it.cost)}
+ if(o.when&&$('f_status').value==='상담') $('f_status').value='예약';
+ if(o.source&&['모름','다시 온 손님',o.source].includes($('f_source').value)){$('f_source').value=o.source; got.push('어디서')}
+ if(!editing) fromTalk('f_memo',text.slice(0,1000));
+ hint.textContent=(got.length?'글에서 채움: '+got.join(', ')+'. 저장 전에 꼭 확인하세요.':'글에서 찾은 것이 없습니다. 직접 적어 주세요.')+($('f_phone').value?'':' 전화번호가 글에 없으니 최근 통화에서 보고 넣어 주세요.');
+ hint.hidden=false; links();
+}
+async function takeShared(){
+ if(!/[?&]shared=1/.test(location.search)||!window.caches) return;
+ history.replaceState(null,'',location.pathname);
+ const c=await caches.open('batt-share'), r=await c.match('shared-text');
+ if(!r) return;
+ const text=await r.text(); await c.delete('shared-text');
+ if(broken||!text.trim()) return;
+ openForm(null); $('talk').value=text; applyTalk();
 }
 function recognize(){
  if(editing) return;
@@ -271,6 +362,11 @@ $('tabHome').onclick=()=>show('home');
 $('tabList').onclick=()=>show('listView');
 $('tabSet').onclick=()=>show('setView');
 $('q').oninput=renderList;
+$('talk').oninput=applyTalk;
+$('pasteBtn').onclick=async()=>{
+ try{const t=await navigator.clipboard.readText(); if(!t.trim()) throw 0; $('talk').value=t; applyTalk()}
+ catch(e){$('talk').focus(); alert('복사한 글이 없거나 읽을 수 없습니다. 아래 칸을 길게 눌러 붙여넣기 해 주세요.')}
+};
 $('form').addEventListener('input',links);
 $('form').addEventListener('change',e=>{
  if(e.target.id==='f_phone'||e.target.id==='f_car') recognize();
@@ -328,5 +424,6 @@ $('restoreBtn').onclick=()=>{
 load();
 if(broken) $('newBtn').disabled=true;
 show('home');
-if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+takeShared().catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
